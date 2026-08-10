@@ -31,7 +31,7 @@ const defaultProfile = {
     { type: "EDWOSB", status: "none" },
     { type: "8(a)", status: "none" },
   ],
-  samApiKey: "",
+  // SAM API key is server-only (.env → SAM_API_KEY). Never store it in profile/localStorage.
   defaultPmHours: 40,
   defaultPmRate: 85,
 };
