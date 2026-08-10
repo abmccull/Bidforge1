@@ -16,9 +16,13 @@ import { createStore } from "./store.js";
 import { buildComplianceChecklist, complianceScore } from "./compliance.js";
 import { emptyAdmin, computePL, addCostLine, addInvoiceLine } from "./admin.js";
 import { createProposalUI } from "./proposal-ui.js";
+import { searchSam, fetchSamDescription, checkSamHealth } from "./sam.js";
 
 const root = document.getElementById("root");
 const store = createStore(render);
+
+/** @type {{ keywords?: string, shape?: string, minScore?: string|number, hideHeavy?: boolean, certGate?: boolean, state?: string, postedDays?: number }} */
+let lastFilters = { hideHeavy: true, certGate: true, postedDays: 30 };
 
 let _proposalUI = null;
 function getProposalUI() {
@@ -34,7 +38,19 @@ function getProposalUI() {
   return _proposalUI;
 }
 
-function search(filters = {}) {
+function applyClientFilters(list, filters, profile) {
+  let out = list.slice();
+  if (filters.shape && filters.shape !== "all") {
+    out = out.filter((o) => o.dealShape === filters.shape);
+  }
+  if (filters.hideHeavy) out = out.filter((o) => o.dealShape !== "heavy");
+  if (filters.minScore) out = out.filter((o) => (o.modelScore || 0) >= Number(filters.minScore));
+  if (filters.certGate) out = out.filter((o) => certAllowsSetAside(o, profile));
+  out.sort((a, b) => (b.modelScore || 0) - (a.modelScore || 0));
+  return out;
+}
+
+function searchDemo(filters = {}) {
   const profile = store.get().profile;
   let list = DEMO_OPPORTUNITIES.map((o) => enrichOpportunity(o, profile));
   const q = (filters.keywords || "").trim().toLowerCase();
@@ -44,23 +60,82 @@ function search(filters = {}) {
       q.split(/\s+/).some((t) => t.length > 2 && `${o.title} ${o.descriptionText}`.toLowerCase().includes(t)),
     );
   }
-  if (filters.shape && filters.shape !== "all") {
-    list = list.filter((o) => o.dealShape === filters.shape);
-  }
-  if (filters.hideHeavy) list = list.filter((o) => o.dealShape !== "heavy");
-  if (filters.minScore) list = list.filter((o) => (o.modelScore || 0) >= Number(filters.minScore));
-  if (filters.certGate) {
-    list = list.filter((o) => certAllowsSetAside(o, profile));
-  }
-  list.sort((a, b) => (b.modelScore || 0) - (a.modelScore || 0));
+  list = applyClientFilters(list, filters, profile);
   store.setResults(list, {
     source: "demo",
-    message: "Demo opportunities. Live SAM.gov needs a server proxy + API key.",
+    message: "Demo opportunities (offline sample set).",
+    loading: false,
+    error: "",
+    totalRecords: list.length,
   });
 }
 
-// initial search
-search({ hideHeavy: true, certGate: true });
+async function searchLiveSam(filters = {}) {
+  const profile = store.get().profile;
+  const keywords =
+    (filters.keywords || "").trim() ||
+    (profile.keywords || "").split(",")[0]?.trim() ||
+    "flooring";
+
+  store.setSearchMeta({ loading: true, error: "", message: `Searching SAM.gov for “${keywords}”…` });
+
+  try {
+    const { opportunities, totalRecords, meta } = await searchSam({
+      keywords,
+      state: filters.state || "",
+      limit: 40,
+      postedDays: filters.postedDays || 30,
+      includeDescriptions: true,
+      ptype: "o,k",
+    });
+
+    let list = opportunities.map((o) => enrichOpportunity(o, profile));
+    list = applyClientFilters(list, filters, profile);
+
+    const descN = opportunities.filter((o) => o.descriptionText).length;
+    store.setResults(list, {
+      source: "sam",
+      loading: false,
+      error: "",
+      totalRecords,
+      message: `Live SAM.gov · ${totalRecords} match(es) in posted window · ${list.length} after local filters · ${descN} with description text · ${meta.postedFrom || "?"}–${meta.postedTo || "?"}`,
+    });
+  } catch (e) {
+    console.error(e);
+    store.setResults([], {
+      source: "sam",
+      loading: false,
+      error: e.message || "SAM search failed",
+      message: "SAM search failed — check that `npm start` is running and SAM_API_KEY is set in .env",
+      totalRecords: 0,
+    });
+  }
+}
+
+function search(filters = {}) {
+  lastFilters = { ...lastFilters, ...filters };
+  const source = store.get().searchSource || "sam";
+  if (source === "demo") searchDemo(lastFilters);
+  else searchLiveSam(lastFilters);
+}
+
+// Prefer live SAM when proxy is up; fall back to demo if not.
+(async () => {
+  const health = await checkSamHealth();
+  if (!health.viaProxy || !health.samKeyConfigured) {
+    if (store.get().searchSource === "sam") {
+      store.setSearchSource(health.viaProxy ? "sam" : "demo");
+    }
+    if (!health.viaProxy) {
+      store.setSearchMeta({
+        message: "Static mode (no proxy). Using demo data. Run `npm start` for live SAM.gov.",
+      });
+      searchDemo(lastFilters);
+      return;
+    }
+  }
+  search(lastFilters);
+})();
 
 function el(html) {
   const t = document.createElement("template");
@@ -135,10 +210,29 @@ function renderHome(s) {
     <p>Trade subs, light ops, supply markup, and furnish &amp; install — scored for model fit, structured into prime/sub/buy, priced for spread, and flagged for compliance.</p>
   </section>`));
 
+  const src = s.searchSource || "sam";
+  const meta = s.searchMeta || {};
   const filters = el(`<div class="card">
     <div class="toolbar">
       <label class="field grow">Keywords
         <input id="kw" placeholder="flooring, paint, janitorial, MRO…" />
+      </label>
+      <label class="field">Source
+        <select id="source">
+          <option value="sam">Live SAM.gov</option>
+          <option value="demo">Demo data</option>
+        </select>
+      </label>
+      <label class="field">State
+        <input id="state" placeholder="UT" maxlength="2" style="text-transform:uppercase;width:4.5rem" />
+      </label>
+      <label class="field">Posted
+        <select id="postedDays">
+          <option value="14">14 days</option>
+          <option value="30" selected>30 days</option>
+          <option value="60">60 days</option>
+          <option value="90">90 days</option>
+        </select>
       </label>
       <label class="field">Deal shape
         <select id="shape">
@@ -165,34 +259,80 @@ function renderHome(s) {
       <label class="field" style="flex-direction:row;align-items:center;gap:8px;padding-top:18px">
         <input type="checkbox" id="certGate" checked /> Cert gate
       </label>
-      <button class="btn btn-primary" id="searchBtn">Search</button>
+      <button class="btn btn-primary" id="searchBtn">${meta.loading ? "Searching…" : "Search"}</button>
     </div>
-    <p class="small subtle mb-2">Demo opportunities (realistic SAM-style notices). Live SAM key can be added later when a server proxy is available.</p>
+    <p class="small subtle mb-2" id="searchHint"></p>
   </div>`);
 
+  const kw = filters.querySelector("#kw");
+  const sourceEl = filters.querySelector("#source");
+  const stateEl = filters.querySelector("#state");
+  const postedEl = filters.querySelector("#postedDays");
+  const shapeEl = filters.querySelector("#shape");
+  const minEl = filters.querySelector("#minScore");
+  const hideEl = filters.querySelector("#hideHeavy");
+  const certEl = filters.querySelector("#certGate");
+  const hint = filters.querySelector("#searchHint");
+
+  sourceEl.value = src;
+  if (lastFilters.keywords) kw.value = lastFilters.keywords;
+  if (lastFilters.state) stateEl.value = lastFilters.state;
+  if (lastFilters.postedDays) postedEl.value = String(lastFilters.postedDays);
+  if (lastFilters.shape) shapeEl.value = lastFilters.shape;
+  if (lastFilters.minScore != null) minEl.value = String(lastFilters.minScore);
+  hideEl.checked = lastFilters.hideHeavy !== false;
+  certEl.checked = lastFilters.certGate !== false;
+  if (meta.loading) filters.querySelector("#searchBtn").disabled = true;
+
+  hint.textContent = meta.error
+    ? meta.error
+    : meta.message ||
+      (src === "sam"
+        ? "Live SAM.gov via local proxy (key stays on server). Keywords map to SAM title search."
+        : "Demo opportunities (offline sample set).");
+  if (meta.error) hint.style.color = "var(--danger, #c44)";
+
   const run = () => {
+    const nextSource = sourceEl.value === "demo" ? "demo" : "sam";
+    if (nextSource !== store.get().searchSource) store.setSearchSource(nextSource);
     search({
-      keywords: filters.querySelector("#kw").value,
-      shape: filters.querySelector("#shape").value,
-      minScore: filters.querySelector("#minScore").value,
-      hideHeavy: filters.querySelector("#hideHeavy").checked,
-      certGate: filters.querySelector("#certGate").checked,
+      keywords: kw.value,
+      state: stateEl.value.trim().toUpperCase(),
+      postedDays: Number(postedEl.value) || 30,
+      shape: shapeEl.value,
+      minScore: minEl.value,
+      hideHeavy: hideEl.checked,
+      certGate: certEl.checked,
     });
   };
   filters.querySelector("#searchBtn").onclick = run;
-  filters.querySelector("#kw").addEventListener("keydown", (e) => e.key === "Enter" && run());
+  kw.addEventListener("keydown", (e) => e.key === "Enter" && run());
+  sourceEl.onchange = () => {
+    store.setSearchSource(sourceEl.value);
+    run();
+  };
   wrap.appendChild(filters);
 
   const list = document.createElement("div");
   list.className = "stack mt-4";
-  const results = s.results.length ? s.results : DEMO_OPPORTUNITIES.map((o) => enrichOpportunity(o, s.profile));
+  const results = s.results;
+  const totalHint =
+    meta.totalRecords != null && meta.source === "sam"
+      ? ` · SAM total ${meta.totalRecords}`
+      : "";
   const status = el(`<div class="space-between mb-2">
-    <div class="small muted"><strong style="color:var(--fg)">${results.length}</strong> opportunities · ranked by model fit</div>
+    <div class="small muted"><strong style="color:var(--fg)">${results.length}</strong> opportunities · ranked by model fit · source <strong style="color:var(--fg)">${meta.source || src}</strong>${totalHint}${meta.loading ? " · loading…" : ""}</div>
   </div>`);
   list.appendChild(status);
 
-  if (!results.length) {
-    list.appendChild(el(`<div class="card empty">No matches. Clear filters or broaden keywords.</div>`));
+  if (meta.loading && !results.length) {
+    list.appendChild(el(`<div class="card empty">Querying SAM.gov…</div>`));
+  } else if (!results.length) {
+    list.appendChild(
+      el(
+        `<div class="card empty">${meta.error ? escapeHtml(meta.error) : "No matches. Clear filters, broaden keywords, or widen the posted window."}</div>`,
+      ),
+    );
   }
   for (const opp of results) {
     list.appendChild(renderOppCard(opp, s));
@@ -223,15 +363,39 @@ function renderOppCard(opp, s) {
   const estLabel = est != null ? (est >= 1e6 ? ` · ~$${(est/1e6).toFixed(1)}M` : ` · ~$${Math.round(est/1e3)}k`) : "";
   btn.querySelector(".meta").textContent = `${opp.agency || ""} · ${[opp.city, opp.state].filter(Boolean).join(", ")} · Due ${formatDate(opp.responseDeadLine)}${days != null && days >= 0 ? ` (${days}d)` : ""}${estLabel}`;
   btn.querySelector("p").textContent = (opp.modelScoreReasons || []).slice(0, 2).join(" · ");
-  btn.onclick = () => store.navigate("opportunity", opp.noticeId);
+  if (opp.source === "sam") {
+    chips.innerHTML += ` <span class="badge">SAM</span>`;
+  }
+  btn.onclick = () => {
+    store.navigate("opportunity", opp.noticeId);
+    ensureDescription(opp);
+  };
   return btn;
 }
 
 function getOpp(s, id) {
-  const fromResults = s.results.find((o) => o.noticeId === id);
-  if (fromResults) return fromResults;
+  const cached = s.oppCache?.[id] || s.results.find((o) => o.noticeId === id);
+  if (cached) return cached;
   const raw = DEMO_OPPORTUNITIES.find((o) => o.noticeId === id);
   return raw ? enrichOpportunity(raw, s.profile) : null;
+}
+
+/** If SAM notice has no description yet, pull it for better scoring / proposal shred. */
+async function ensureDescription(opp) {
+  if (!opp || opp.source !== "sam" || (opp.descriptionText && opp.descriptionText.length > 40)) {
+    return opp;
+  }
+  try {
+    const text = await fetchSamDescription(opp.noticeId);
+    if (!text) return opp;
+    const profile = store.get().profile;
+    const enriched = enrichOpportunity({ ...opp, descriptionText: text }, profile);
+    store.cacheOpportunity(enriched);
+    return enriched;
+  } catch (e) {
+    console.warn("description fetch failed", e);
+    return opp;
+  }
 }
 
 function renderOpportunity(s) {

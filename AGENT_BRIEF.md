@@ -32,11 +32,13 @@ The app **never** submits proposals to the Government.
 | UI | Imperative DOM (`main.js`); no React/Vue in the working app |
 | State | `localStorage` key **`bidforge-v4`** |
 | Styling | `styles.css` (custom + utility-ish classes) |
-| Run | `cd app && python3 -m http.server 8080` → `http://127.0.0.1:8080` |
+| Run (live SAM) | `npm start` → `http://127.0.0.1:8080` (serves `app/` + SAM proxy) |
+| Run (demo only) | `cd app && python3 -m http.server 8080` |
+| SAM key | Server-only via `.env` → `SAM_API_KEY` (never in client) |
 
-**Ignore:** leftover `node_modules` / aborted Vite scaffold under repo root if present. **Source of truth is `app/`.**
+**Ignore:** leftover `node_modules` / aborted Vite scaffold under repo root if present. **SPA source of truth is `app/`.** Proxy is `server/index.js`.
 
-Entry: `app/index.html` → `main.js`.
+Entry: `app/index.html` → `main.js`. Live search: `app/sam.js` → `GET /api/sam/search`.
 
 ---
 
@@ -150,8 +152,8 @@ Exports: `scoreCategories`, `estimatedValue` on enriched opportunities.
 ## 7. Gaps & technical debt (prioritize for agent work)
 
 ### P0 — Real capture data
-- **No live SAM.gov API** — demo array only; needs **server proxy** (CORS + API key)  
-- No attachment / full solicitation PDF ingest (only paste text or synthetic RFP)  
+- **Live SAM.gov API** — `server/index.js` proxy + `app/sam.js` client; demo remains as offline fallback  
+- No attachment / full solicitation PDF ingest (only paste text, synthetic RFP, or SAM description HTML)  
 
 ### P0 — Real AI writing
 - Proposal volumes are **structured templates + library cites**, not live LLM (Grok/xAI)  

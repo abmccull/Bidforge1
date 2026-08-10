@@ -66,6 +66,7 @@ function save(state) {
     library: state.library,
     proposals: state.proposals,
     solicitationTexts: state.solicitationTexts,
+    searchSource: state.searchSource,
   }));
 }
 
@@ -91,10 +92,13 @@ export function createStore(onChange) {
     proposals: saved?.proposals || {},
     solicitationTexts: saved?.solicitationTexts || {},
     results: [],
+    /** @type {Record<string, object>} noticeId → last enriched opportunity (demo + SAM) */
+    oppCache: {},
     route: "home",
     selectedId: null,
     tab: "overview",
-    searchMeta: { source: "demo", message: "" },
+    searchMeta: { source: "demo", message: "", loading: false, error: "" },
+    searchSource: saved?.searchSource === "demo" ? "demo" : "sam",
   };
 
   const certTypes = ["Small Business", "WOSB", "EDWOSB", "8(a)", "HUBZone", "SDVOSB"];
@@ -109,8 +113,38 @@ export function createStore(onChange) {
     setProfile(patch) { state.profile = { ...state.profile, ...patch }; api.persist(); onChange(); },
     setResults(list, meta = {}) {
       state.results = list;
-      state.searchMeta = { source: meta.source || "demo", message: meta.message || "" };
+      for (const o of list) {
+        if (o?.noticeId) state.oppCache[o.noticeId] = o;
+      }
+      state.searchMeta = {
+        source: meta.source || state.searchMeta.source || "demo",
+        message: meta.message || "",
+        loading: Boolean(meta.loading),
+        error: meta.error || "",
+        totalRecords: meta.totalRecords,
+      };
       onChange();
+    },
+    setSearchSource(source) {
+      state.searchSource = source === "demo" ? "demo" : "sam";
+      api.persist();
+      onChange();
+    },
+    setSearchMeta(meta = {}) {
+      state.searchMeta = { ...state.searchMeta, ...meta };
+      onChange();
+    },
+    cacheOpportunity(opp) {
+      if (opp?.noticeId) {
+        state.oppCache[opp.noticeId] = opp;
+        // keep results in sync if present
+        const i = state.results.findIndex((r) => r.noticeId === opp.noticeId);
+        if (i >= 0) state.results[i] = opp;
+      }
+      onChange();
+    },
+    getCachedOpp(id) {
+      return state.oppCache[id] || state.results.find((o) => o.noticeId === id) || null;
     },
     navigate(route, selectedId = null) {
       state.route = route;
