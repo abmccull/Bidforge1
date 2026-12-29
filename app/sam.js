@@ -22,6 +22,7 @@ export async function searchSam(filters = {}) {
   if (title) qs.set("title", title);
   if (filters.state) qs.set("state", filters.state);
   if (filters.ncode) qs.set("ncode", filters.ncode);
+  if (filters.ccode) qs.set("ccode", filters.ccode);
   if (filters.typeOfSetAside) qs.set("typeOfSetAside", filters.typeOfSetAside);
   if (filters.limit) qs.set("limit", String(filters.limit));
   if (filters.postedDays) qs.set("postedDays", String(filters.postedDays));

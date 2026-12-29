@@ -1,5 +1,7 @@
 /** Guided compliance checklists by deal shape + set-aside. */
 
+import { flooringScopeItemsFor } from "./flooring-scope.js";
+
 export function buildComplianceChecklist(opp, shape, breakdown) {
   const sa = (opp.typeOfSetAside || "").toUpperCase();
   const isSetAside = sa && sa !== "NONE" && sa !== "UNRESTRICTED";
@@ -104,6 +106,10 @@ export function buildComplianceChecklist(opp, shape, breakdown) {
     category: "proposal",
     required: true,
   });
+
+  for (const scopeItem of flooringScopeItemsFor(opp)) {
+    items.push(scopeItem);
+  }
 
   return items;
 }

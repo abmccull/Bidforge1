@@ -454,3 +454,8 @@ textarea { min-height: 88px; resize: vertical; }
 
 .list-dot { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 .list-dot li { margin-bottom: 6px; }
+
+.capture-filters { margin-top: 12px; }
+.capture-filters .toolbar { margin-bottom: 8px; }
+.flooring-scope { margin: 12px 0; }
+.flooring-scope .check-item { cursor: pointer; }

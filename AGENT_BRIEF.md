@@ -219,3 +219,5 @@ Exports: `scoreCategories`, `estimatedValue` on enriched opportunities.
 ## 11. One-line summary for the agent
 
 > **BidForge is a static ES-module SPA that ranks federal-like opportunities for a light-prime/subcontractor business, structures workshare and margin, and runs a matrix-driven proposal drafting pipeline; humans decide pursue and own final submit. Next critical work: live SAM + real LLM drafts under evidence constraints, not a rewrite of the thesis.**
+
+Flooring capture research for Plank & Go lives in [`docs/research/federal-flooring-opportunities-2026-12.md`](./docs/research/federal-flooring-opportunities-2026-12.md). Saved NAICS/PSC filters and the flooring scope checklist load from `app/capture-ui.js` (separate `localStorage` keys `bidforge-capture-filters-v1` and `bidforge-flooring-scope-v1`).
