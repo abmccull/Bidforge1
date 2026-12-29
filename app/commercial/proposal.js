@@ -4,6 +4,8 @@ import { matchPastPerf, evidenceCite } from "../library.js";
 import { COMMERCIAL_CAPABILITIES } from "./profile.js";
 
 export const PRICE_PLACEHOLDER = "[PRICE PLACEHOLDER — Alec to complete]";
+export const SOURCE_AMOUNT_PLACEHOLDER = "[SOURCE AMOUNT — Alec to confirm]";
+const SOURCE_AMOUNT_RE = /\$\s*\d[\d,]*(?:\.\d+)?/g;
 
 export function draftScopeLetter({ shred, checklist, rfis, matrix, library, profile, meta }) {
   const company = profile?.companyName || "Plank & Go LLC";
@@ -79,13 +81,17 @@ ${(shred.alternates || []).map((a) => `| ${a.id} | ${PRICE_PLACEHOLDER} |`).join
 | Bond (if required) | ${PRICE_PLACEHOLDER} |
 `;
 
-  const fullMarkdown = `${letter}\n\n${priceBlock}\n`;
+  const assembled = `${letter}\n\n${priceBlock}\n`;
+  const sourceAmounts = assembled.match(SOURCE_AMOUNT_RE) || [];
+  const redactedLetter = redactSourceAmounts(letter);
+  const redactedPriceBlock = redactSourceAmounts(priceBlock);
+  const fullMarkdown = redactSourceAmounts(assembled);
   assertNoInventedPrices(fullMarkdown);
 
   return {
     generatedAt: new Date().toISOString(),
-    letter,
-    priceBlock,
+    letter: redactedLetter,
+    priceBlock: redactedPriceBlock,
     fullMarkdown,
     inclusions,
     exclusions,
@@ -93,15 +99,19 @@ ${(shred.alternates || []).map((a) => `| ${a.id} | ${PRICE_PLACEHOLDER} |`).join
     evidenceUsed: collectEvidenceIds(fullMarkdown),
     needsHuman: (fullMarkdown.match(/NEEDS_HUMAN/g) || []).length,
     pricePlaceholder: PRICE_PLACEHOLDER,
+    sourceAmountsRedacted: sourceAmounts.length,
   };
 }
 
 function buildInclusions(shred, checklist) {
   const out = [];
   for (const s of shred.sections || []) {
-    if (String(s.number).startsWith("09")) {
-      out.push(`Section ${s.number} — ${s.title}`);
+    if (!String(s.number).startsWith("09")) continue;
+    if (isAlternateOnlySection(s)) {
+      out.push(`Alternate-only: Section ${s.number} — ${s.title} is not in the base bid.`);
+      continue;
     }
+    out.push(`Section ${s.number} — ${s.title}`);
   }
   const flags = shred.flags || {};
   if (flags.floorPrep) out.push("Floor prep, patch, and leveling as specified, subject to stated tolerances.");
@@ -138,8 +148,17 @@ function buildQualifications(shred, checklist) {
     "Quantities are not guaranteed; bid is based on field/drawing verification.",
     "Basis-of-design products are assumed unless an accepted or-equal is approved.",
     "This letter is an internal draft for Alec; it is not submitted to the GC by BidForge.",
+    "Any dollar amount copied from the invitation or specs is marked for Alec to confirm; it is not a BidForge price.",
     ...verify.map((v) => `NEEDS_HUMAN: ${v}`),
   ]);
+}
+
+function isAlternateOnlySection(section) {
+  return /\balternate\b/i.test(section?.title || "");
+}
+
+export function redactSourceAmounts(text) {
+  return String(text || "").replace(SOURCE_AMOUNT_RE, SOURCE_AMOUNT_PLACEHOLDER);
 }
 
 function unique(list) {
@@ -169,7 +188,7 @@ export function critiqueCommercialDraft({ draft, matrix, checklist, rfis }) {
   const strengths = [];
 
   if (!draft?.fullMarkdown) blockers.push("No draft letter generated.");
-  if ((draft?.fullMarkdown || "").includes("$") && /\$\s*\d/.test(draft.fullMarkdown)) {
+  if (/\$\s*\d/.test(draft?.fullMarkdown || "")) {
     blockers.push("Draft contains a dollar amount; prices must stay placeholders.");
   }
   if (!(draft?.fullMarkdown || "").includes(PRICE_PLACEHOLDER)) {

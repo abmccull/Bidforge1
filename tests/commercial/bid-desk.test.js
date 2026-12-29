@@ -92,6 +92,12 @@ describe("commercial bid desk pipeline", () => {
       assert.match(result.draft.fullMarkdown, /PRICE PLACEHOLDER/);
       assert.equal(result.draft.pricePlaceholder, PRICE_PLACEHOLDER);
       assert.ok(result.draft.inclusions.length > 0);
+      assert.ok(result.draft.inclusions.some((line) => /09 67 23/.test(line) && !/Alternate-only/.test(line)));
+      assert.ok(result.draft.inclusions.some((line) => /Alternate-only: Section 09 61 00/.test(line)));
+      assert.equal(
+        result.draft.inclusions.some((line) => /^Section 09 61 00/.test(line)),
+        false,
+      );
       assert.ok(result.draft.exclusions.length > 0);
       assertNoInventedPrices(result.draft.fullMarkdown);
       assert.doesNotMatch(result.draft.fullMarkdown, /\$\s*\d/);
@@ -114,5 +120,19 @@ describe("commercial bid desk pipeline", () => {
     assert.equal(pasted.submitted, false);
     assert.match(pasted.draft.fullMarkdown, /PRICE PLACEHOLDER/);
     assert.doesNotMatch(pasted.draft.fullMarkdown, /\$\s*\d/);
+  });
+
+  it("redacts source dollar amounts instead of aborting the draft", () => {
+    const result = runCommercialBidDesk({
+      invitationText:
+        "Project: Clinic TI\nBid due: March 1, 2027\nAlternate 1 (Add): Floor prep allowance of $5,000.",
+      specText: "SECTION 09 65 19 RESILIENT TILE FLOORING\nA. Contractor shall install LVT.",
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.submitted, false);
+    assert.match(result.draft.fullMarkdown, /PRICE PLACEHOLDER/);
+    assert.match(result.draft.fullMarkdown, /SOURCE AMOUNT/);
+    assert.doesNotMatch(result.draft.fullMarkdown, /\$\s*\d/);
+    assert.ok(result.draft.sourceAmountsRedacted >= 1);
   });
 });

@@ -78,12 +78,18 @@ export function createCommercialUI({ el, escapeHtml, downloadText, getLibrary, o
     card.querySelector("#upInv").onchange = (e) => readFileInto(e, inv);
     card.querySelector("#upSpec").onchange = (e) => readFileInto(e, spec);
     card.querySelector("#run").onclick = () => {
-      const result = runCommercialBidDesk({
-        invitationText: inv.value,
-        specText: spec.value,
-        library: getLibrary ? getLibrary() : federalStore?.get?.().library,
-        profile: PLANK_AND_GO_PROFILE,
-      });
+      let result;
+      try {
+        result = runCommercialBidDesk({
+          invitationText: inv.value,
+          specText: spec.value,
+          library: getLibrary ? getLibrary() : federalStore?.get?.().library,
+          profile: PLANK_AND_GO_PROFILE,
+        });
+      } catch (err) {
+        alert(err?.message || "Bid desk could not draft this package.");
+        return;
+      }
       if (!result.ok) {
         alert(result.error);
         return;
