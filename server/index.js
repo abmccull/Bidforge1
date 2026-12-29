@@ -36,6 +36,7 @@ const MIME = {
 const NOTICE_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
 const STATE_RE = /^[A-Za-z]{2}$/;
 const NAICS_RE = /^\d{2,6}$/;
+const PSC_RE = /^[A-Za-z0-9]{1,8}$/;
 const SET_ASIDE_RE = /^[A-Za-z0-9]{1,16}$/;
 const PTYPE_RE = /^[a-z](?:,[a-z])*$/i;
 const CONTROL_RE = /[\u0000-\u001F\u007F]/;
@@ -222,6 +223,10 @@ export function validateSearchParams(raw = {}) {
   if (!ncode.ok) errors.push(ncode.error);
   else if (ncode.value) params.ncode = ncode.value;
 
+  const ccode = optionalText(raw.ccode, { max: 8, name: "ccode", pattern: PSC_RE });
+  if (!ccode.ok) errors.push(ccode.error);
+  else if (ccode.value) params.ccode = ccode.value.toUpperCase();
+
   const typeOfSetAside = optionalText(raw.typeOfSetAside, {
     max: 16,
     name: "typeOfSetAside",
@@ -363,6 +368,7 @@ export function createBidForgeServer(options = {}) {
     if (params.title) qs.set("title", params.title);
     if (params.state) qs.set("state", params.state);
     if (params.ncode) qs.set("ncode", params.ncode);
+    if (params.ccode) qs.set("ccode", params.ccode);
     if (params.typeOfSetAside) qs.set("typeOfSetAside", params.typeOfSetAside);
     if (params.solnum) qs.set("solnum", params.solnum);
     if (params.noticeid) qs.set("noticeid", params.noticeid);
