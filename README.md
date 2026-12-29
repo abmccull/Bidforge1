@@ -45,6 +45,20 @@ cd app && python -m http.server 8080
 
 `localStorage` key: `bidforge-v4`
 
+## Tests
+
+Local Node tests only (no live SAM.gov calls, no deploy):
+
+```bash
+npm test
+```
+
+Coverage includes SAM proxy validation/caching/key isolation, static path traversal, shred, proposal engine, capture compliance, and the review-package export.
+
+## Review package export
+
+After an AI proposal run, download the compliance matrix and proposal outline as Markdown or DOCX-friendly HTML. Both files include a human-review checklist. BidForge never submits to the Government.
+
 ## Pipeline stages
 
 `graded` → `pursue` | `no-bid` → `drafting` → `review` → `submitted` → `awarded` → `admin`

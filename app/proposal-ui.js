@@ -1,6 +1,11 @@
 /** UI for evidence library and AI proposal workspace. */
 import { emptyPastPerf, sampleLibrary } from "./library.js";
-import { runFullProposalPipeline, synthesizeRfpText, critiqueProposal } from "./proposal-engine.js";
+import { runFullProposalPipeline, synthesizeRfpText } from "./proposal-engine.js";
+import {
+  exportComplianceAndOutlineMarkdown,
+  exportComplianceAndOutlineHtml,
+} from "./export.js";
+import { buildComplianceChecklist } from "./compliance.js";
 
 export function createProposalUI({ el, escapeHtml, escapeAttr, downloadText, store, formatMoney }) {
   function renderLibrary(s) {
@@ -90,6 +95,8 @@ export function createProposalUI({ el, escapeHtml, escapeAttr, downloadText, sto
         <button class="btn btn-primary" id="run">Run full pipeline</button>
         <button class="btn btn-secondary" id="syn">Load synthesized RFP template</button>
         ${prop?.volumes ? `<button class="btn btn-secondary" id="dl">Download full draft</button>` : ""}
+        ${prop?.matrix ? `<button class="btn btn-secondary" id="dlMd">Export matrix + outline (Markdown)</button>` : ""}
+        ${prop?.matrix ? `<button class="btn btn-secondary" id="dlHtml">Export matrix + outline (HTML for Word)</button>` : ""}
       </div>
     </div>`),
     );
@@ -117,6 +124,32 @@ export function createProposalUI({ el, escapeHtml, escapeAttr, downloadText, sto
     };
     const dl = wrap.querySelector("#dl");
     if (dl) dl.onclick = () => downloadText(`proposal-${opp.noticeId}.md`, prop.volumes.fullMarkdown);
+    const exportPayload = () => ({
+      opp,
+      matrix: prop.matrix,
+      storyboard: prop.storyboard,
+      critique: prop.critique,
+      volumes: prop.volumes,
+      complianceItems: buildComplianceChecklist(opp, opp.dealShape, s.breakdowns[opp.noticeId]),
+      complianceResponses: s.complianceChecks?.[opp.noticeId] || {},
+    });
+    const dlMd = wrap.querySelector("#dlMd");
+    if (dlMd) {
+      dlMd.onclick = () =>
+        downloadText(
+          `review-package-${opp.noticeId}.md`,
+          exportComplianceAndOutlineMarkdown(exportPayload()),
+        );
+    }
+    const dlHtml = wrap.querySelector("#dlHtml");
+    if (dlHtml) {
+      dlHtml.onclick = () =>
+        downloadText(
+          `review-package-${opp.noticeId}.html`,
+          exportComplianceAndOutlineHtml(exportPayload()),
+          "text/html;charset=utf-8",
+        );
+    }
 
     if (!prop) {
       wrap.appendChild(el(`<div class="card empty">No proposal run yet. Load template or paste RFP text, then run pipeline.</div>`));
