@@ -56,9 +56,20 @@ Open **Bid desk** in the nav. This mode is for private commercial GC invitations
 
 Commercial drafts live under `localStorage` key `bidforge-commercial-v1`. Pricing is never invented. The app never submits bids or emails the GC.
 
+## Tests
+
+Local Node tests only (no live SAM.gov calls, no deploy):
+
 ```bash
 npm test
 ```
+
+Coverage includes SAM proxy validation/caching/key isolation, static path traversal, shred, proposal engine, capture compliance, and the review-package export.
+
+## Review package export
+
+After an AI proposal run, download the compliance matrix and proposal outline as Markdown or DOCX-friendly HTML. Both files include a human-review checklist. BidForge never submits to the Government.
+
 
 ## Pipeline stages
 

@@ -14,6 +14,10 @@ import {
 } from "./core.js";
 import { createStore } from "./store.js";
 import { buildComplianceChecklist, complianceScore } from "./compliance.js";
+import {
+  exportComplianceAndOutlineMarkdown,
+  exportComplianceAndOutlineHtml,
+} from "./export.js";
 import { emptyAdmin, computePL, addCostLine, addInvoiceLine } from "./admin.js";
 import { createProposalUI } from "./proposal-ui.js";
 import { searchSam, fetchSamDescription, checkSamHealth } from "./sam.js";
@@ -1030,6 +1034,34 @@ function renderComplianceTab(opp, breakdown, s, compliance) {
     alert("Checklist saved");
   };
   wrap.appendChild(list);
+
+  const prop = s.proposals[opp.noticeId] || {};
+  const exportCard = el(`<div class="card">
+    <div class="section-title" style="margin-top:0">Export for human review</div>
+    <p class="small muted">Download the compliance matrix, proposal outline, and review checklist. BidForge never submits to the Government.</p>
+    <div class="row gap-2 mt-3">
+      <button class="btn btn-secondary" id="exMd">Markdown</button>
+      <button class="btn btn-secondary" id="exHtml">HTML for Word</button>
+    </div>
+  </div>`);
+  const payload = () => ({
+    opp,
+    matrix: prop.matrix || [],
+    storyboard: prop.storyboard || {},
+    critique: prop.critique || {},
+    volumes: prop.volumes || {},
+    complianceItems: items,
+    complianceResponses: store.get().complianceChecks[opp.noticeId] || {},
+  });
+  exportCard.querySelector("#exMd").onclick = () =>
+    downloadText(`review-package-${opp.noticeId}.md`, exportComplianceAndOutlineMarkdown(payload()));
+  exportCard.querySelector("#exHtml").onclick = () =>
+    downloadText(
+      `review-package-${opp.noticeId}.html`,
+      exportComplianceAndOutlineHtml(payload()),
+      "text/html;charset=utf-8",
+    );
+  wrap.appendChild(exportCard);
   return wrap;
 }
 
@@ -1120,8 +1152,8 @@ function escapeHtml(s) {
 function escapeAttr(s) {
   return escapeHtml(s).replace(/'/g, "&#39;");
 }
-function downloadText(filename, content) {
-  const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+function downloadText(filename, content, type = "text/markdown;charset=utf-8") {
+  const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

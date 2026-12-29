@@ -8,7 +8,7 @@
     "start": "node server/index.js",
     "dev": "node server/index.js",
     "static": "npx --yes serve app -p 8080",
-    "test": "node --test tests/commercial/*.test.js"
+    "test": "node --test test/*.test.js tests/commercial/*.test.js"
   },
   "engines": {
     "node": ">=18"
