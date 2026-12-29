@@ -135,4 +135,19 @@ describe("commercial bid desk pipeline", () => {
     assert.doesNotMatch(result.draft.fullMarkdown, /\$\s*\d/);
     assert.ok(result.draft.sourceAmountsRedacted >= 1);
   });
+
+  it("keeps mixed base-and-alternate CSI sections in the base bid", () => {
+    const result = runCommercialBidDesk({
+      invitationText: "Project: Clinic TI\nBid due: March 1, 2027\nAlternate 1 (Add): Upgrade corridor LVT.",
+      specText:
+        "SECTION 09 65 19 RESILIENT TILE FLOORING (BASE BID AND ALTERNATE 1)\nA. Base bid: install standard LVT in exam rooms.\nB. Alternate 1: upgrade corridor LVT to wood-look plank.",
+    });
+    assert.equal(result.ok, true);
+    assert.ok(result.draft.inclusions.some((line) => /^Section 09 65 19/.test(line)));
+    assert.equal(
+      result.draft.inclusions.some((line) => /Alternate-only: Section 09 65 19/.test(line)),
+      false,
+    );
+    assert.match(result.draft.fullMarkdown, /NEEDS_HUMAN: Section 09 65 19/);
+  });
 });

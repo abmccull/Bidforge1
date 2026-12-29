@@ -112,6 +112,11 @@ function buildInclusions(shred, checklist) {
       continue;
     }
     out.push(`Section ${s.number} — ${s.title}`);
+    if (needsAlternateScopeReview(s)) {
+      out.push(
+        `NEEDS_HUMAN: Section ${s.number} — ${s.title} mentions alternate work; confirm what belongs in the base bid.`,
+      );
+    }
   }
   const flags = shred.flags || {};
   if (flags.floorPrep) out.push("Floor prep, patch, and leveling as specified, subject to stated tolerances.");
@@ -150,11 +155,40 @@ function buildQualifications(shred, checklist) {
     "This letter is an internal draft for Alec; it is not submitted to the GC by BidForge.",
     "Any dollar amount copied from the invitation or specs is marked for Alec to confirm; it is not a BidForge price.",
     ...verify.map((v) => `NEEDS_HUMAN: ${v}`),
+    ...(shred.sections || [])
+      .filter(needsAlternateScopeReview)
+      .map(
+        (s) =>
+          `NEEDS_HUMAN: Section ${s.number} — ${s.title} mentions alternate work; confirm what belongs in the base bid.`,
+      ),
   ]);
 }
 
+function sectionTitle(section) {
+  return String(section?.title || "");
+}
+
+function mentionsAlternate(title) {
+  return /\balternates?\b/i.test(title);
+}
+
+function mentionsBaseScope(title) {
+  return /\bbase(?:\s+bid)?\b/i.test(title);
+}
+
 function isAlternateOnlySection(section) {
-  return /\balternate\b/i.test(section?.title || "");
+  const title = sectionTitle(section);
+  if (!mentionsAlternate(title) || mentionsBaseScope(title)) return false;
+  return (
+    /\(\s*alternates?(?:\s+\d+)?\s*\)/i.test(title) ||
+    /\balternates?\s+only\b/i.test(title) ||
+    /\balternate\s+\d+\b/i.test(title) ||
+    /[-–—:]\s*alternates?(?:\s+\d+)?\s*$/i.test(title)
+  );
+}
+
+function needsAlternateScopeReview(section) {
+  return mentionsAlternate(sectionTitle(section)) && !isAlternateOnlySection(section);
 }
 
 export function redactSourceAmounts(text) {
