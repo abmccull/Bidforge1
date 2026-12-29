@@ -45,6 +45,17 @@ cd app && python -m http.server 8080
 
 `localStorage` key: `bidforge-v4`
 
+## Commercial Bid Desk (Plank & Go LLC)
+
+Open **Bid desk** in the nav. This mode is for private commercial GC invitations and CSI Division 09 spec books, not SAM.gov.
+
+1. Paste or upload invitation + spec text, or **Load demo package**
+2. Run bid desk
+3. Review the scope checklist, draft GC RFIs, compliance matrix, and scope letter
+4. Alec prices the placeholders, edits, and sends outside the app
+
+Commercial drafts live under `localStorage` key `bidforge-commercial-v1`. Pricing is never invented. The app never submits bids or emails the GC.
+
 ## Tests
 
 Local Node tests only (no live SAM.gov calls, no deploy):
@@ -59,13 +70,14 @@ Coverage includes SAM proxy validation/caching/key isolation, static path traver
 
 After an AI proposal run, download the compliance matrix and proposal outline as Markdown or DOCX-friendly HTML. Both files include a human-review checklist. BidForge never submits to the Government.
 
+
 ## Pipeline stages
 
 `graded` → `pursue` | `no-bid` → `drafting` → `review` → `submitted` → `awarded` → `admin`
 
 ## Not autonomous submission
 
-The app never sends proposals to the Government. Authorized humans remain responsible for truth, price, and signatures.
+The app never sends proposals to the Government or commercial GC bids. Authorized humans remain responsible for truth, price, and signatures.
 
 ## Agent context
 

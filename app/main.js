@@ -21,6 +21,7 @@ import {
 import { emptyAdmin, computePL, addCostLine, addInvoiceLine } from "./admin.js";
 import { createProposalUI } from "./proposal-ui.js";
 import { searchSam, fetchSamDescription, checkSamHealth } from "./sam.js";
+import { createCommercialUI } from "./commercial/ui.js";
 
 const root = document.getElementById("root");
 const store = createStore(render);
@@ -40,6 +41,20 @@ function getProposalUI() {
     });
   }
   return _proposalUI;
+}
+
+let _commercialUI = null;
+function getCommercialUI() {
+  if (!_commercialUI) {
+    _commercialUI = createCommercialUI({
+      el,
+      escapeHtml,
+      downloadText,
+      getLibrary: () => store.get().library,
+      onChange: () => render(),
+    });
+  }
+  return _commercialUI;
 }
 
 function applyClientFilters(list, filters, profile) {
@@ -177,6 +192,7 @@ function render() {
   else if (s.route === "library") main.appendChild(getProposalUI().renderLibrary(s));
   else if (s.route === "bench") main.appendChild(renderBench(s));
   else if (s.route === "opportunity") main.appendChild(renderOpportunity(s));
+  else if (s.route === "bid-desk") main.appendChild(getCommercialUI().render(store));
   else main.appendChild(renderHome(s));
   root.appendChild(main);
 }
@@ -191,6 +207,7 @@ function renderHeader(s) {
   const nav = header.querySelector(".nav");
   const items = [
     ["home", "Find deals"],
+    ["bid-desk", "Bid desk"],
     ["pipeline", "Pipeline"],
     ["library", "Library"],
     ["bench", "Bench"],
